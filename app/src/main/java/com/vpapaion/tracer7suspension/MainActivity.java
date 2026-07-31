@@ -30,6 +30,7 @@ import android.widget.TextView;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 public class MainActivity extends Activity {
     private static final int BLUE = Color.rgb(21, 85, 216);
@@ -73,7 +74,8 @@ public class MainActivity extends Activity {
                         0,
                         18,
                         6,
-                        true,
+                        1,
+                        SettingKind.REBOUND,
                         "HARD  0",
                         "18  SOFT",
                         "Turn the adjuster in direction (a) until it stops gently. Then turn it in direction (b), counting the clicks to the saved value.\n\nDirection (a) increases rebound damping. Direction (b) decreases rebound damping.",
@@ -90,7 +92,8 @@ public class MainActivity extends Activity {
                         1,
                         24,
                         11,
-                        false,
+                        1,
+                        SettingKind.PRELOAD,
                         "SOFT  1",
                         "24  HARD",
                         "Turn the adjuster in direction (b) until it stops gently. Then turn it in direction (a), counting the clicks to the saved position.\n\nDirection (a) increases spring preload. Direction (b) decreases spring preload.",
@@ -107,11 +110,48 @@ public class MainActivity extends Activity {
                         0,
                         21,
                         6,
-                        true,
+                        1,
+                        SettingKind.REBOUND,
                         "HARD  0",
                         "21  SOFT",
                         "Turn the adjuster in direction (a) until it stops gently. Then turn it in direction (b), counting the clicks to the saved value.\n\nDirection (a) increases rebound damping. Direction (b) decreases rebound damping.",
                         "The adjuster may turn beyond the stated range, but those adjustments are ineffective and may damage the suspension."
+                ),
+                new SettingPage(
+                        "TIRES",
+                        "Front tire pressure",
+                        "Cold pressure · same for 1 or 2 persons",
+                        R.drawable.manual_tires,
+                        new Rect(438, 115, 830, 247),
+                        "Owner-manual front cold-tire pressure",
+                        "front_tire_pressure_kpa",
+                        150,
+                        350,
+                        225,
+                        5,
+                        SettingKind.TIRE_PRESSURE,
+                        "1.50 bar",
+                        "3.50 bar",
+                        "Check the pressure before each ride and adjust it before riding. Measure with the tire cold, meaning the tire temperature equals the ambient temperature.\n\nFor both 1 and 2 persons, the supplied manual specifies 225 kPa (2.25 bar / 33 psi) for the front tire.",
+                        "Improper tire pressure can cause loss of control, serious injury, or death. The slider is only for recording a measurement; its endpoints are not approved riding pressures."
+                ),
+                new SettingPage(
+                        "TIRES",
+                        "Rear tire pressure",
+                        "Cold pressure · same for 1 or 2 persons",
+                        R.drawable.manual_tires,
+                        new Rect(438, 115, 830, 310),
+                        "Owner-manual rear cold-tire pressure",
+                        "rear_tire_pressure_kpa",
+                        150,
+                        350,
+                        250,
+                        5,
+                        SettingKind.TIRE_PRESSURE,
+                        "1.50 bar",
+                        "3.50 bar",
+                        "Check the pressure before each ride and adjust it before riding. Measure with the tire cold, meaning the tire temperature equals the ambient temperature.\n\nFor both 1 and 2 persons, the supplied manual specifies 250 kPa (2.50 bar / 36 psi) for the rear tire.",
+                        "Improper tire pressure can cause loss of control, serious injury, or death. The slider is only for recording a measurement; its endpoints are not approved riding pressures."
                 )
         );
 
@@ -148,7 +188,7 @@ public class MainActivity extends Activity {
         brand.setLetterSpacing(0.08f);
         header.addView(brand);
 
-        TextView subtitle = makeText("SUSPENSION SETTINGS", 11, Color.rgb(180, 199, 240), Typeface.BOLD);
+        TextView subtitle = makeText("SUSPENSION & TIRE SETTINGS", 11, Color.rgb(180, 199, 240), Typeface.BOLD);
         subtitle.setLetterSpacing(0.18f);
         header.addView(subtitle);
 
@@ -166,7 +206,7 @@ public class MainActivity extends Activity {
         dots.setGravity(Gravity.CENTER_VERTICAL);
         progressRow.addView(dots, new LinearLayout.LayoutParams(0, dp(18), 1f));
 
-        pageCounter = makeText("1 / 3", 12, MUTED, Typeface.BOLD);
+        pageCounter = makeText("1 / 5", 12, MUTED, Typeface.BOLD);
         progressRow.addView(pageCounter);
 
         pageHost = new FrameLayout(this);
@@ -289,7 +329,7 @@ public class MainActivity extends Activity {
 
         SeekBar seekBar = new SeekBar(this);
         currentSeekBar = seekBar;
-        seekBar.setMax(spec.maximum - spec.minimum);
+        seekBar.setMax((spec.maximum - spec.minimum) / spec.step);
         seekBar.setProgressTintList(ColorStateList.valueOf(BLUE));
         seekBar.setThumbTintList(ColorStateList.valueOf(BLUE_DARK));
         seekBar.setContentDescription("Saved " + spec.title + " setting");
@@ -326,18 +366,18 @@ public class MainActivity extends Activity {
         Button plus = makeStepButton("+");
         adjustButtons.addView(plus, new LinearLayout.LayoutParams(dp(62), dp(46)));
 
-        int savedValue = clamp(
+        int savedValue = spec.normalizeValue(clamp(
                 preferences.getInt(spec.preferenceKey, spec.standard),
                 spec.minimum,
                 spec.maximum
-        );
-        seekBar.setProgress(savedValue - spec.minimum);
+        ));
+        seekBar.setProgress((savedValue - spec.minimum) / spec.step);
         updateSettingText(spec, savedValue, currentValue, state);
 
         seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                int value = spec.minimum + progress;
+                int value = spec.minimum + progress * spec.step;
                 preferences.edit().putInt(spec.preferenceKey, value).apply();
                 updateSettingText(spec, value, currentValue, state);
             }
@@ -373,7 +413,7 @@ public class MainActivity extends Activity {
         TextView warningTitle = makeText("IMPORTANT", 12, WARNING_INK, Typeface.BOLD);
         warningCard.addView(warningTitle);
         TextView warning = makeText(
-                "Do not force the adjuster beyond its minimum or maximum setting. " + spec.warning,
+                spec.warningText(),
                 14,
                 WARNING_INK,
                 Typeface.NORMAL
@@ -526,7 +566,8 @@ public class MainActivity extends Activity {
         final int minimum;
         final int maximum;
         final int standard;
-        final boolean rebound;
+        final int step;
+        final SettingKind kind;
         final String lowEnd;
         final String highEnd;
         final String instructions;
@@ -543,7 +584,8 @@ public class MainActivity extends Activity {
                 int minimum,
                 int maximum,
                 int standard,
-                boolean rebound,
+                int step,
+                SettingKind kind,
                 String lowEnd,
                 String highEnd,
                 String instructions,
@@ -559,7 +601,8 @@ public class MainActivity extends Activity {
             this.minimum = minimum;
             this.maximum = maximum;
             this.standard = standard;
-            this.rebound = rebound;
+            this.step = step;
+            this.kind = kind;
             this.lowEnd = lowEnd;
             this.highEnd = highEnd;
             this.instructions = instructions;
@@ -567,24 +610,39 @@ public class MainActivity extends Activity {
         }
 
         String rangeText() {
-            if (rebound) {
+            if (kind == SettingKind.REBOUND) {
                 return "Valid range: 0–" + maximum + " clicks  •  Standard: " + standard;
+            }
+            if (kind == SettingKind.TIRE_PRESSURE) {
+                return "Recording range: " + barText(minimum) + "–" + barText(maximum)
+                        + "\nYamaha cold setting: " + barText(standard)
+                        + " (" + psi(standard) + " psi)";
             }
             return "Valid positions: " + minimum + "–" + maximum + "  •  Standard: " + standard;
         }
 
         String valueText(int value) {
-            if (rebound) {
+            if (kind == SettingKind.REBOUND) {
                 return value + (value == 1 ? " click out" : " clicks out");
+            }
+            if (kind == SettingKind.TIRE_PRESSURE) {
+                return barText(value);
             }
             return "Position " + value;
         }
 
         String stateText(int value) {
+            if (kind == SettingKind.TIRE_PRESSURE) {
+                String units = value + " kPa  •  " + psi(value) + " psi";
+                if (value == standard) {
+                    return units + "  •  RECOMMENDED COLD";
+                }
+                return units + (value < standard ? "  •  BELOW RECOMMENDED" : "  •  ABOVE RECOMMENDED");
+            }
             if (value == standard) {
                 return "STANDARD";
             }
-            if (rebound) {
+            if (kind == SettingKind.REBOUND) {
                 if (value == 0) {
                     return "MAXIMUM DAMPING • HARD";
                 }
@@ -601,6 +659,31 @@ public class MainActivity extends Activity {
             }
             return value < standard ? "SOFTER THAN STANDARD" : "HARDER THAN STANDARD";
         }
+
+        int normalizeValue(int value) {
+            return minimum + Math.round((value - minimum) / (float) step) * step;
+        }
+
+        String warningText() {
+            if (kind == SettingKind.TIRE_PRESSURE) {
+                return warning + " Maximum vehicle load is 177 kg, including rider, passenger, cargo, and accessories.";
+            }
+            return "Do not force the adjuster beyond its minimum or maximum setting. " + warning;
+        }
+
+        private static String barText(int kpa) {
+            return String.format(Locale.US, "%.2f bar", kpa / 100f);
+        }
+
+        private static int psi(int kpa) {
+            return Math.round(kpa / 6.894757f);
+        }
+    }
+
+    private enum SettingKind {
+        REBOUND,
+        PRELOAD,
+        TIRE_PRESSURE
     }
 
     private static class CroppedImageView extends View {

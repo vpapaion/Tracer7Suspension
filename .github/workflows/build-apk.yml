@@ -53,5 +53,5 @@ jobs:
           Tracer7Suspension.apk
           --repo "${{ github.repository }}"
           --title "Tracer 7 Suspension build ${{ github.run_number }}"
-          --notes "Install Tracer7Suspension.apk on Android. Because this is a personal unsigned-store build, Android may ask you to allow installation from this source."
+          --notes "Version 1.1 adds front and rear cold-tire pressure screens to the three suspension screens. Install Tracer7Suspension.apk on Android. Because this is a personal unsigned-store build, Android may ask you to allow installation from this source."
           --latest
